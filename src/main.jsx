@@ -61,7 +61,9 @@ import {
   KeyRound,
   Lock,
   Undo2,
+  ImageDown,
 } from "lucide-react";
+import { labelImageBlob } from "./labelImage";
 import "./style.css";
 import { ThemeProvider, CssBaseline } from "@mui/material";
 import { theme } from "./theme/theme";
@@ -4909,6 +4911,19 @@ function ProductionDetail({ order, city = "", onStatus, onClose, onPhoto }) {
   const its = order.order_items || [];
   const done = its.filter((i) => i.status === "finished").length;
   const allDone = its.length > 0 && done === its.length;
+  const [imgBusy, setImgBusy] = useState(false);
+  async function downloadLabel() {
+    setImgBusy(true);
+    try {
+      const logo = `${import.meta.env.BASE_URL}logo-leon.png`;
+      const blob = await labelImageBlob(order, city, logo);
+      downloadBlob(blob, `rotulo-pedido-${order.order_number}.png`);
+    } catch (e) {
+      alert("No se pudo crear la imagen del rótulo: " + (e?.message || e));
+    } finally {
+      setImgBusy(false);
+    }
+  }
   async function change(id, status) {
     setSavingId(id);
     await onStatus(id, status);
@@ -4932,6 +4947,16 @@ function ProductionDetail({ order, city = "", onStatus, onClose, onPhoto }) {
               onClick={() => printDeliveryLabel(order, city)}
             >
               <Printer size={16} aria-hidden="true" /> Imprimir rótulo
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              disabled={!allDone || imgBusy}
+              title={allDone ? "PNG de 9 × 6 cm (300 ppp) para Imprimir y cortar de Cricut" : "Disponible cuando todos los productos estén finalizados"}
+              onClick={downloadLabel}
+            >
+              {imgBusy ? <Loader2 size={16} className="spin" aria-hidden="true" /> : <ImageDown size={16} aria-hidden="true" />}{" "}
+              Imagen para Cricut
             </button>
             <button type="button" onClick={onClose}>
               Listo
