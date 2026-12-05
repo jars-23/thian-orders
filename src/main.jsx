@@ -60,6 +60,7 @@ import {
   CircleHelp,
   KeyRound,
   Lock,
+  Undo2,
 } from "lucide-react";
 import "./style.css";
 import { ThemeProvider, CssBaseline } from "@mui/material";
@@ -4976,6 +4977,92 @@ function ProductionDetail({ order, city = "", onStatus, onClose, onPhoto }) {
     </Modal>
   );
 }
+// Vista «En proceso»: un producto por tarjeta, en grande, para cambiar su
+// estado sin abrir el pedido. Al salir de «En proceso» se puede deshacer.
+function ProductionWork({ orders, onStatus, onPhoto }) {
+  const [savingId, setSavingId] = useState(null);
+  const [undo, setUndo] = useState(null);
+  const timer = useRef(null);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const items = orders.flatMap((o) =>
+    (o.order_items || []).filter((i) => i.status === "in_progress").map((i) => ({ item: i, order: o })),
+  );
+  async function change(id, status) {
+    const hit = items.find((x) => x.item.id === id);
+    setSavingId(id);
+    const ok = await onStatus(id, status);
+    setSavingId(null);
+    if (ok && hit && status !== "in_progress") {
+      clearTimeout(timer.current);
+      setUndo({ id, name: hit.item.products?.name || "Producto", status });
+      timer.current = setTimeout(() => setUndo(null), 8000);
+    }
+  }
+  async function revert() {
+    if (!undo) return;
+    const { id } = undo;
+    clearTimeout(timer.current);
+    setUndo(null);
+    setSavingId(id);
+    await onStatus(id, "in_progress");
+    setSavingId(null);
+  }
+  return (
+    <>
+      {undo && (
+        <div className="pw-undo" role="status">
+          <span>
+            «{undo.name}» pasó a <b>{labels[undo.status]}</b>.
+          </span>
+          <button type="button" className="secondary compact" onClick={revert}>
+            <Undo2 size={15} aria-hidden="true" /> Deshacer
+          </button>
+        </div>
+      )}
+      {!items.length ? (
+        <p className="empty pw-empty">No hay productos en proceso con estos filtros.</p>
+      ) : (
+        <ul className="pw-grid">
+          {items.map(({ item: i, order: o }) => (
+            <li key={i.id} className="pw-card">
+              {i.products?.image_url ? (
+                <button
+                  type="button"
+                  className="pw-photo"
+                  onClick={() => onPhoto({ src: i.products.image_url, alt: i.products.name })}
+                  aria-label={`Ampliar foto de ${i.products.name}`}
+                >
+                  <img src={i.products.image_url} alt="" width="320" height="240" loading="lazy" />
+                </button>
+              ) : (
+                <span className="pw-photo" aria-hidden="true">
+                  <Package size={48} />
+                </span>
+              )}
+              <div className="pw-body">
+                <div className="pw-title">
+                  <b>{i.products?.name || "Producto"}</b>
+                  <span className="pw-qty">× {i.quantity}</span>
+                </div>
+                {i.notes && <span className="pd-note">{i.notes}</span>}
+                <div className="pw-order">
+                  <span>
+                    Pedido <b>#{o.order_number}</b> · {o.customer_name}
+                  </span>
+                  <DueChip order={o} />
+                </div>
+                <div className="pw-actions">
+                  <StatusSwitch item={i} onChange={change} saving={savingId === i.id} />
+                  {savingId === i.id && <Loader2 size={18} className="spin" aria-label="Guardando" />}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
 function Production({ orders, onStatus, zones = [] }) {
   const zoneName = new Map(zones.map((z) => [z.code, z.name]));
   const [query, setQuery] = useState("");
@@ -4984,6 +5071,22 @@ function Production({ orders, onStatus, zones = [] }) {
   const [openId, setOpenId] = useState(null);
   const [photo, setPhoto] = useState(null);
   const [mobileCol, setMobileCol] = useState("pending");
+  // «Tablero» (pedidos por columna) o «En proceso» (productos en grande).
+  const [mode, setModeState] = useState(() => {
+    try {
+      return localStorage.getItem("thian.prodMode") === "work" ? "work" : "board";
+    } catch {
+      return "board";
+    }
+  });
+  const setMode = (m) => {
+    setModeState(m);
+    try {
+      localStorage.setItem("thian.prodMode", m);
+    } catch {
+      /* sin almacenamiento: solo dura la sesión */
+    }
+  };
   const q = query.trim().toLowerCase();
   const inRange = (o) => {
     if (range === "all") return true;
@@ -5012,8 +5115,21 @@ function Production({ orders, onStatus, zones = [] }) {
   list.forEach((o) => byCol[orderStage(o)].push(o));
   const open = orders.find((o) => o.id === openId);
   const colIcon = { clock: Clock, gear: Settings, check: CheckCircle2 };
+  const workCount = list.reduce(
+    (s, o) => s + (o.order_items || []).filter((i) => i.status === "in_progress").length,
+    0,
+  );
   return (
     <div className="prod">
+      <div className="prod-mode" role="tablist" aria-label="Vista de producción">
+        <button type="button" role="tab" aria-selected={mode === "board"} className={mode === "board" ? "on" : ""} onClick={() => setMode("board")}>
+          Tablero
+        </button>
+        <button type="button" role="tab" aria-selected={mode === "work"} className={mode === "work" ? "on" : ""} onClick={() => setMode("work")}>
+          <Settings size={16} aria-hidden="true" /> En proceso <span>{workCount}</span>
+        </button>
+      </div>
+      {mode === "board" && (
       <div className="prod-stats">
         <div className="pstat"><span>Pedidos</span><b>{list.length}</b></div>
         {PROD_COLUMNS.map((c) => (
@@ -5023,6 +5139,7 @@ function Production({ orders, onStatus, zones = [] }) {
           </div>
         ))}
       </div>
+      )}
       <div className="prod-tools">
         <input
           type="search"
@@ -5047,6 +5164,10 @@ function Production({ orders, onStatus, zones = [] }) {
           </select>
         </label>
       </div>
+      {mode === "work" ? (
+        <ProductionWork orders={list} onStatus={onStatus} onPhoto={setPhoto} />
+      ) : (
+      <>
       <div className="prod-mobiletabs" role="group" aria-label="Columna">
         {PROD_COLUMNS.map((c) => (
           <button key={c.id} type="button" className={mobileCol === c.id ? "on" : ""} aria-pressed={mobileCol === c.id} onClick={() => setMobileCol(c.id)}>
@@ -5115,6 +5236,8 @@ function Production({ orders, onStatus, zones = [] }) {
           );
         })}
       </div>
+      </>
+      )}
       {open && (
         <ProductionDetail
           order={open}

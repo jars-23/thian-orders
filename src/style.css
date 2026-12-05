@@ -2178,3 +2178,44 @@ tr.is-inactive .plist-thumb { opacity: .55 }
 .edititems.is-locked li { background: var(--surface-muted) }
 .edititems.is-locked li > *:not(.edititem-info) { opacity: .45 }
 .edititems.is-locked button, .edititems.is-locked input { cursor: not-allowed }
+
+/* ===== Producción: vista «En proceso» (productos en grande) ===== */
+.prod-mode { display: inline-flex; justify-self: start; padding: 4px; gap: 4px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface) }
+.prod-mode button {
+    display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 18px; border: 0; border-radius: 999px;
+    background: transparent; color: var(--text-muted); font-weight: 600; font-size: .95rem;
+}
+.prod-mode button:hover:not(:disabled) { background: var(--surface-muted); color: var(--text) }
+.prod-mode button.on, .prod-mode button.on:hover:not(:disabled) { background: var(--info-bg); color: var(--info) }
+.prod-mode button span { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--surface); font-size: .8rem; font-variant-numeric: tabular-nums }
+.pw-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px }
+.pw-card {
+    display: flex; flex-direction: column; overflow: hidden; background: var(--surface);
+    border: 1px solid var(--border); border-top: 4px solid var(--info); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm);
+}
+.pw-photo {
+    display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3; min-height: 0; padding: 0; border: 0; border-radius: 0;
+    background: var(--surface-muted); color: var(--text-subtle); cursor: zoom-in; overflow: hidden;
+}
+span.pw-photo { cursor: default }
+.pw-photo:hover:not(:disabled) { background: var(--surface-muted) }
+.pw-photo img { width: 100%; height: 100%; object-fit: cover; display: block }
+.pw-body { display: grid; gap: 10px; padding: 14px 16px 16px }
+.pw-title { display: flex; align-items: baseline; justify-content: space-between; gap: 10px }
+.pw-title b { font-size: 1.2rem; line-height: 1.25; overflow-wrap: anywhere }
+.pw-qty { flex: none; font-size: 1.8rem; font-weight: 800; color: var(--info); font-variant-numeric: tabular-nums; line-height: 1 }
+.pw-body .pd-note { font-size: 1rem }
+.pw-order { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; font-size: .9rem; color: var(--text-muted) }
+.pw-actions { display: flex; align-items: center; gap: 8px }
+.pw-actions .statusswitch { flex: 1; display: flex }
+.pw-actions .statusswitch button { flex: 1; min-height: 52px; font-size: .95rem; padding: 8px 6px }
+.pw-undo {
+    position: sticky; top: 8px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px;
+    padding: 10px 14px; background: var(--success-bg); color: var(--text); border: 1px solid var(--success); border-radius: var(--radius); box-shadow: var(--shadow-sm);
+}
+.pw-empty { padding: 32px 16px; text-align: center }
+@media (max-width: 760px) {
+    .prod-mode { justify-self: stretch }
+    .prod-mode button { flex: 1; justify-content: center; padding: 8px 10px }
+    .pw-grid { grid-template-columns: minmax(0, 1fr) }
+}
