@@ -2273,3 +2273,9 @@ button.rk-card:hover:not(:disabled) { background: var(--surface-muted); color: v
     .rk-tabs button { flex: 1; text-align: center }
     .rk-field select { width: 100% }
 }
+.rk-card-main .pill { justify-self: start; margin-left: 0 }
+.settle-ranges { align-self: end; flex-wrap: wrap; margin-bottom: 2px }
+@media (max-width: 760px) {
+    .settle-ranges { width: 100%; justify-content: space-between }
+    .settle-ranges button { flex: 1; text-align: center; padding: 7px 8px }
+}

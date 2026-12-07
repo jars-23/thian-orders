@@ -4035,8 +4035,23 @@ function CategorySelect({ products, defaultValue = "" }) {
 // ---------------------------------------------------------------------
 function SupplierSettlement({ orders, products, suppliers, costs }) {
   const today = new Date().toLocaleDateString("en-CA");
-  const [from, setFrom] = useState(today.slice(0, 8) + "01");
-  const [to, setTo] = useState(today);
+  // Rangos rápidos (fecha del pedido). Por defecto «Todo».
+  const ranges = (() => {
+    const d = new Date();
+    const ymd = (x) => x.toLocaleDateString("en-CA");
+    const monthStart = today.slice(0, 8) + "01";
+    const prevStart = ymd(new Date(d.getFullYear(), d.getMonth() - 1, 1));
+    const prevEnd = ymd(new Date(d.getFullYear(), d.getMonth(), 0));
+    return [
+      ["all", "Todo", "", ""],
+      ["month", "Este mes", monthStart, today],
+      ["prev", "Mes anterior", prevStart, prevEnd],
+      ["year", "Este año", today.slice(0, 5) + "01-01", today],
+    ];
+  })();
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const activeRange = ranges.find(([, , f, t]) => f === from && t === to)?.[0] || null;
   const [view, setView] = useState("suppliers"); // suppliers | products
   const [sortBy, setSortBy] = useState("units"); // units | sale | cost
   const [supFilter, setSupFilter] = useState("all");
@@ -4139,6 +4154,22 @@ function SupplierSettlement({ orders, products, suppliers, costs }) {
   return (
     <section className="settle">
       <div className="panel settle-filters">
+        <div className="seg settle-ranges" role="group" aria-label="Periodo">
+          {ranges.map(([id, label, f, t]) => (
+            <button
+              key={id}
+              type="button"
+              className={activeRange === id ? "is-active" : ""}
+              aria-pressed={activeRange === id}
+              onClick={() => {
+                setFrom(f);
+                setTo(t);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <label>
           Desde (fecha del pedido)
           <input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} />
