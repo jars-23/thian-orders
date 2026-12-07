@@ -1181,7 +1181,6 @@ function App() {
         {tab === "settlement" && admin && (
           <SupplierSettlement
             orders={orders}
-            invoices={invoices}
             products={products}
             suppliers={suppliers}
             costs={costs}
@@ -4028,29 +4027,26 @@ function CategorySelect({ products, defaultValue = "" }) {
   );
 }
 // ---------------------------------------------------------------------
-// Liquidación de proveedores (solo admin). Solo cuentan los pedidos con
-// factura activa (no anulada) y no cancelados, por fecha de factura. Cada
-// línea va al proveedor de su producto; el costo es el vigente en la fecha
-// de la factura (product_costs). El domicilio no entra. Todo se calcula en
-// el navegador con los datos ya cargados.
+// Liquidación de proveedores (solo admin). Cuentan todos los pedidos no
+// cancelados, facturados o no, por fecha de creación del pedido. Cada línea
+// va al proveedor de su producto; el costo es el vigente en la fecha del
+// pedido (product_costs). El domicilio no entra. Todo se calcula en el
+// navegador con los datos ya cargados.
 // ---------------------------------------------------------------------
-function SupplierSettlement({ orders, invoices, products, suppliers, costs }) {
+function SupplierSettlement({ orders, products, suppliers, costs }) {
   const today = new Date().toLocaleDateString("en-CA");
   const [from, setFrom] = useState(today.slice(0, 8) + "01");
   const [to, setTo] = useState(today);
   const [openId, setOpenId] = useState(null);
-  const orderById = new Map(orders.map((o) => [o.id, o]));
   const productById = new Map(products.map((p) => [p.id, p]));
   const supplierById = new Map(suppliers.map((x) => [x.id, x]));
   const groups = new Map();
-  let invoiceCount = 0;
-  for (const inv of invoices) {
-    if (inv.voided_at) continue;
-    const day = new Date(inv.created_at).toLocaleDateString("en-CA");
+  let orderCount = 0;
+  for (const o of orders) {
+    if (o.cancelled_at || !o.created_at) continue;
+    const day = new Date(o.created_at).toLocaleDateString("en-CA");
     if ((from && day < from) || (to && day > to)) continue;
-    const o = orderById.get(inv.order_id);
-    if (!o || o.cancelled_at) continue;
-    invoiceCount++;
+    orderCount++;
     for (const it of o.order_items || []) {
       const p = productById.get(it.product_id);
       const sup = p ? supplierById.get(p.supplier_id) : null;
@@ -4069,7 +4065,7 @@ function SupplierSettlement({ orders, invoices, products, suppliers, costs }) {
       const g = groups.get(key);
       const qty = it.quantity || 0;
       const sale = (it.unit_price || 0) * qty;
-      const unitCost = costAt(costs, it.product_id, inv.created_at);
+      const unitCost = costAt(costs, it.product_id, o.created_at);
       g.units += qty;
       g.sale += sale;
       if (unitCost == null) g.missing += qty;
@@ -4108,7 +4104,7 @@ function SupplierSettlement({ orders, invoices, products, suppliers, costs }) {
     <section className="settle">
       <div className="panel settle-filters">
         <label>
-          Desde (fecha de factura)
+          Desde (fecha del pedido)
           <input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} />
         </label>
         <label>
@@ -4116,15 +4112,15 @@ function SupplierSettlement({ orders, invoices, products, suppliers, costs }) {
           <input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
         </label>
         <p className="fieldhelp">
-          Solo pedidos facturados (factura activa). El domicilio no se incluye. El costo es el vigente
-          en la fecha de cada factura.
+          Todos los pedidos no cancelados, facturados o no, por la fecha en que se registró el pedido.
+          El domicilio no se incluye. El costo es el vigente en la fecha de cada pedido.
         </p>
       </div>
       <div className="kpis settle-kpis">
         <div className="kpi tone-brand">
           <span>Vendido</span>
           <strong>{fmtMoney(totalSale)}</strong>
-          <small className="kpi-note">{invoiceCount} {invoiceCount === 1 ? "factura" : "facturas"}</small>
+          <small className="kpi-note">{orderCount} {orderCount === 1 ? "pedido" : "pedidos"}</small>
         </div>
         <div className="kpi tone-warning">
           <span>A pagar a proveedores</span>
@@ -4144,7 +4140,7 @@ function SupplierSettlement({ orders, invoices, products, suppliers, costs }) {
         </div>
       )}
       {!list.length && (
-        <div className="panel empty">No hay ventas facturadas en este rango de fechas.</div>
+        <div className="panel empty">No hay pedidos en este rango de fechas.</div>
       )}
       <div className="settle-cards">
         {list.map((g) => {
