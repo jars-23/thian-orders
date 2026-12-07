@@ -4037,10 +4037,13 @@ function SupplierSettlement({ orders, products, suppliers, costs }) {
   const today = new Date().toLocaleDateString("en-CA");
   const [from, setFrom] = useState(today.slice(0, 8) + "01");
   const [to, setTo] = useState(today);
-  const [openId, setOpenId] = useState(null);
+  const [view, setView] = useState("suppliers"); // suppliers | products
+  const [sortBy, setSortBy] = useState("units"); // units | sale | cost
+  const [supFilter, setSupFilter] = useState("all");
   const productById = new Map(products.map((p) => [p.id, p]));
   const supplierById = new Map(suppliers.map((x) => [x.id, x]));
   const groups = new Map();
+  const items = new Map();
   let orderCount = 0;
   for (const o of orders) {
     if (o.cancelled_at || !o.created_at) continue;
@@ -4052,36 +4055,32 @@ function SupplierSettlement({ orders, products, suppliers, costs }) {
       const sup = p ? supplierById.get(p.supplier_id) : null;
       const key = sup?.id || "none";
       if (!groups.has(key))
-        groups.set(key, {
-          id: key,
-          name: sup?.name || "Sin proveedor",
-          own: !!sup?.own,
-          units: 0,
-          sale: 0,
-          cost: 0,
-          missing: 0,
-          items: new Map(),
-        });
+        groups.set(key, { id: key, name: sup?.name || "Sin proveedor", own: !!sup?.own, units: 0, sale: 0, cost: 0, missing: 0, products: new Set() });
       const g = groups.get(key);
       const qty = it.quantity || 0;
       const sale = (it.unit_price || 0) * qty;
       const unitCost = costAt(costs, it.product_id, o.created_at);
       g.units += qty;
       g.sale += sale;
+      g.products.add(it.product_id);
       if (unitCost == null) g.missing += qty;
       else g.cost += unitCost * qty;
       const pk = it.product_id;
-      if (!g.items.has(pk))
-        g.items.set(pk, {
+      if (!items.has(pk))
+        items.set(pk, {
           id: pk,
           name: p?.name || it.products?.name || "Producto",
+          image: p?.image_url || it.products?.image_url || null,
+          supId: key,
+          supName: g.name,
+          own: g.own,
           units: 0,
           sale: 0,
           cost: 0,
           missing: 0,
           unitCosts: new Set(),
         });
-      const r = g.items.get(pk);
+      const r = items.get(pk);
       r.units += qty;
       r.sale += sale;
       if (unitCost == null) r.missing += qty;
@@ -4091,15 +4090,52 @@ function SupplierSettlement({ orders, products, suppliers, costs }) {
       }
     }
   }
-  const list = [...groups.values()].sort(
-    (a, b) => Number(a.own) - Number(b.own) || b.sale - a.sale,
-  );
-  const totalSale = list.reduce((n, g) => n + g.sale, 0);
-  const toPay = list.filter((g) => !g.own).reduce((n, g) => n + g.cost, 0);
-  const totalCost = list.reduce((n, g) => n + g.cost, 0);
+  const metric = (x) => (sortBy === "sale" ? x.sale : sortBy === "cost" ? x.cost : x.units);
+  const rank = (arr) => [...arr].sort((a, b) => metric(b) - metric(a) || b.sale - a.sale || a.name.localeCompare(b.name));
+  const supList = rank(groups.values());
+  const allSup = [...groups.values()];
+  const totalSale = allSup.reduce((n, g) => n + g.sale, 0);
+  const toPay = allSup.filter((g) => !g.own).reduce((n, g) => n + g.cost, 0);
+  const totalCost = allSup.reduce((n, g) => n + g.cost, 0);
   const profit = totalSale - totalCost;
-  const missing = list.reduce((n, g) => n + g.missing, 0);
+  const missing = allSup.reduce((n, g) => n + g.missing, 0);
+  const prodList = rank([...items.values()].filter((r) => supFilter === "all" || r.supId === supFilter));
   const pct = (part, whole) => (whole ? Math.round((part / whole) * 100) : 0);
+  const rows = view === "suppliers" ? supList : prodList;
+  const metricTotal = rows.reduce((n, x) => n + metric(x), 0);
+  const sum = (k) => rows.reduce((n, x) => n + x[k], 0);
+  const metricLabel = { units: "unidades", sale: "vendido", cost: "a pagar" }[sortBy];
+  const payLabel = (own) => (own ? "Costo" : "A pagar");
+  const medal = (i) => (i < 3 ? ` rk-top rk-${i + 1}` : "");
+  const unitCostText = (r) =>
+    r.missing ? "Sin costo" : r.unitCosts.size === 1 ? fmtMoney([...r.unitCosts][0]) : "Varios";
+  function exportXlsx() {
+    const period = `${from || "inicio"}_${to || "hoy"}`;
+    if (view === "suppliers") {
+      const data = [["Puesto", "Proveedor", "Tipo", "Productos", "Unidades", "Vendido", "A pagar / costo", "Ganancia", "Unidades sin costo"]];
+      supList.forEach((g, i) =>
+        data.push([i + 1, g.name, g.own ? "Producción propia" : "Proveedor", g.products.size, g.units, g.sale, g.cost, g.sale - g.cost, g.missing]),
+      );
+      downloadBlob(writeXlsx(data, { sheetName: "Proveedores", widths: [8, 28, 18, 10, 10, 14, 16, 14, 16] }), `ranking-proveedores_${period}.xlsx`);
+    } else {
+      const data = [["Puesto", "Producto", "Proveedor", "Unidades", "Vendido", "Costo unit.", "A pagar / costo", "Ganancia", "Unidades sin costo"]];
+      prodList.forEach((r, i) =>
+        data.push([
+          i + 1,
+          r.name,
+          r.supName,
+          r.units,
+          r.sale,
+          r.unitCosts.size === 1 && !r.missing ? [...r.unitCosts][0] : unitCostText(r),
+          r.cost,
+          r.sale - r.cost,
+          r.missing,
+        ]),
+      );
+      const supName = supFilter === "all" ? "todos" : (groups.get(supFilter)?.name || "proveedor").replace(/\s+/g, "-");
+      downloadBlob(writeXlsx(data, { sheetName: "Productos", widths: [8, 40, 22, 10, 14, 12, 16, 14, 16] }), `ranking-productos_${supName}_${period}.xlsx`);
+    }
+  }
   return (
     <section className="settle">
       <div className="panel settle-filters">
@@ -4139,98 +4175,209 @@ function SupplierSettlement({ orders, products, suppliers, costs }) {
           suman al pago ni restan a la ganancia. Registra el costo en Productos.
         </div>
       )}
-      {!list.length && (
-        <div className="panel empty">No hay pedidos en este rango de fechas.</div>
-      )}
-      <div className="settle-cards">
-        {list.map((g) => {
-          const open = openId === g.id;
-          const gain = g.sale - g.cost;
-          return (
-            <article key={g.id} className={"panel settle-card" + (g.own ? " own" : "")}>
-              <header>
-                <h3>
-                  {g.name}
-                  {g.own && <span className="pill">Producción propia</span>}
-                </h3>
-                <button
-                  type="button"
-                  className="secondary compact"
-                  aria-expanded={open}
-                  onClick={() => setOpenId(open ? null : g.id)}
-                >
-                  {open ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}
-                  {open ? "Ocultar detalle" : "Ver detalle"}
-                </button>
-              </header>
-              <dl className="settle-nums">
-                <div>
-                  <dt>Unidades</dt>
-                  <dd>{g.units}</dd>
-                </div>
-                <div>
-                  <dt>Vendido</dt>
-                  <dd>{fmtMoney(g.sale)}</dd>
-                </div>
-                <div>
-                  <dt>{g.own ? "Costo de producción" : "A pagar"}</dt>
-                  <dd className={g.own ? "" : "topay"}>{fmtMoney(g.cost)}</dd>
-                </div>
-                <div>
-                  <dt>Ganancia</dt>
-                  <dd className="gain">
-                    {fmtMoney(gain)} <small>({pct(gain, g.sale)} %)</small>
-                  </dd>
-                </div>
-              </dl>
-              {g.missing > 0 && (
-                <p className="settle-missing">
-                  {g.missing} {g.missing === 1 ? "unidad" : "unidades"} sin costo registrado.
-                </p>
-              )}
-              {open && (
-                <div className="tablewrap">
-                  <table className="mini">
-                    <thead>
-                      <tr>
-                        <th>Producto</th>
-                        <th className="num">Unid.</th>
-                        <th className="num">Venta</th>
-                        <th className="num">Costo unit.</th>
-                        <th className="num">Costo total</th>
-                        <th className="num">Ganancia</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {[...g.items.values()]
-                        .sort((a, b) => b.sale - a.sale)
-                        .map((r) => (
-                          <tr key={r.id}>
-                            <td>{r.name}</td>
-                            <td className="num">{r.units}</td>
-                            <td className="num">{fmtMoney(r.sale)}</td>
-                            <td className="num">
-                              {r.missing ? (
-                                <span className="pill cancelled-pill">Sin costo</span>
-                              ) : r.unitCosts.size === 1 ? (
-                                fmtMoney([...r.unitCosts][0])
-                              ) : (
-                                "Varios"
-                              )}
-                            </td>
-                            <td className="num">{fmtMoney(r.cost)}</td>
-                            <td className="num">{fmtMoney(r.sale - r.cost)}</td>
-                          </tr>
-                        ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </article>
-          );
-        })}
+      <div className="panel rk-panel">
+        <div className="rk-tools">
+          <div className="seg rk-tabs" role="group" aria-label="Ranking">
+            <button type="button" aria-pressed={view === "suppliers"} className={view === "suppliers" ? "is-active" : ""} onClick={() => setView("suppliers")}>
+              Ranking de proveedores
+            </button>
+            <button type="button" aria-pressed={view === "products"} className={view === "products" ? "is-active" : ""} onClick={() => setView("products")}>
+              Ranking de productos
+            </button>
+          </div>
+          <label className="rk-field">
+            Ordenar por
+            <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+              <option value="units">Unidades</option>
+              <option value="sale">Vendido</option>
+              <option value="cost">A pagar</option>
+            </select>
+          </label>
+          {view === "products" && (
+            <label className="rk-field">
+              Proveedor
+              <select value={supFilter} onChange={(e) => setSupFilter(e.target.value)}>
+                <option value="all">Todos</option>
+                {supList.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <button type="button" className="secondary rk-export" disabled={!rows.length} onClick={exportXlsx}>
+            <Download size={16} aria-hidden="true" /> Exportar Excel
+          </button>
+        </div>
+        {!rows.length ? (
+          <p className="empty">No hay pedidos en este rango de fechas.</p>
+        ) : view === "suppliers" ? (
+          <>
+            <div className="tablewrap rk-table">
+              <table className="mini">
+                <thead>
+                  <tr>
+                    <th className="num">#</th>
+                    <th>Proveedor</th>
+                    <th className="num">Productos</th>
+                    <th className="num">Unidades</th>
+                    <th className="num">Vendido</th>
+                    <th className="num">A pagar / costo</th>
+                    <th className="num">Ganancia</th>
+                    <th>Peso en {metricLabel}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {supList.map((g, i) => (
+                    <tr
+                      key={g.id}
+                      className="rk-click"
+                      tabIndex={0}
+                      title={`Ver los productos de ${g.name}`}
+                      onClick={() => { setSupFilter(g.id); setView("products"); }}
+                      onKeyDown={(e) => { if (e.key === "Enter") { setSupFilter(g.id); setView("products"); } }}
+                    >
+                      <td className="num"><span className={"rk-pos" + medal(i)}>{i + 1}</span></td>
+                      <td>
+                        <b>{g.name}</b>
+                        {g.own && <span className="pill rk-own">Producción propia</span>}
+                        {g.missing > 0 && <small className="rk-miss">{g.missing} sin costo</small>}
+                      </td>
+                      <td className="num">{g.products.size}</td>
+                      <td className="num">{g.units}</td>
+                      <td className="num">{fmtMoney(g.sale)}</td>
+                      <td className={"num" + (g.own ? "" : " rk-pay")}>{fmtMoney(g.cost)}</td>
+                      <td className="num rk-gain">{fmtMoney(g.sale - g.cost)} <small>({pct(g.sale - g.cost, g.sale)} %)</small></td>
+                      <td><RankBar value={metric(g)} total={metricTotal} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td />
+                    <td>Total</td>
+                    <td className="num">{items.size}</td>
+                    <td className="num">{sum("units")}</td>
+                    <td className="num">{fmtMoney(sum("sale"))}</td>
+                    <td className="num">{fmtMoney(sum("cost"))}</td>
+                    <td className="num">{fmtMoney(sum("sale") - sum("cost"))}</td>
+                    <td />
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            <ol className="rk-cards">
+              {supList.map((g, i) => (
+                <li key={g.id}>
+                  <button type="button" className="rk-card" onClick={() => { setSupFilter(g.id); setView("products"); }}>
+                    <span className={"rk-pos" + medal(i)}>{i + 1}</span>
+                    <span className="rk-card-main">
+                      <b>{g.name}</b>
+                      {g.own && <span className="pill rk-own">Producción propia</span>}
+                      <RankBar value={metric(g)} total={metricTotal} />
+                      <span className="rk-card-nums">
+                        <span>{g.units} unid.</span>
+                        <span>{fmtMoney(g.sale)}</span>
+                        <span className={g.own ? "" : "rk-pay"}>{payLabel(g.own)} {fmtMoney(g.cost)}</span>
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </>
+        ) : (
+          <>
+            <div className="tablewrap rk-table">
+              <table className="mini">
+                <thead>
+                  <tr>
+                    <th className="num">#</th>
+                    <th>Producto</th>
+                    <th>Proveedor</th>
+                    <th className="num">Unidades</th>
+                    <th className="num">Vendido</th>
+                    <th className="num">Costo unit.</th>
+                    <th className="num">A pagar / costo</th>
+                    <th className="num">Ganancia</th>
+                    <th>Peso en {metricLabel}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {prodList.map((r, i) => (
+                    <tr key={r.id}>
+                      <td className="num"><span className={"rk-pos" + medal(i)}>{i + 1}</span></td>
+                      <td>
+                        <span className="rk-prod">
+                          <span className="rk-thumb" aria-hidden="true">
+                            {r.image ? <img src={r.image} alt="" width="36" height="36" loading="lazy" /> : <Package size={16} />}
+                          </span>
+                          <b>{r.name}</b>
+                        </span>
+                      </td>
+                      <td>{r.supName}</td>
+                      <td className="num">{r.units}</td>
+                      <td className="num">{fmtMoney(r.sale)}</td>
+                      <td className="num">
+                        {r.missing ? <span className="pill cancelled-pill">Sin costo</span> : unitCostText(r)}
+                      </td>
+                      <td className={"num" + (r.own ? "" : " rk-pay")}>{fmtMoney(r.cost)}</td>
+                      <td className="num rk-gain">{fmtMoney(r.sale - r.cost)}</td>
+                      <td><RankBar value={metric(r)} total={metricTotal} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td />
+                    <td>Total · {prodList.length} {prodList.length === 1 ? "producto" : "productos"}</td>
+                    <td />
+                    <td className="num">{sum("units")}</td>
+                    <td className="num">{fmtMoney(sum("sale"))}</td>
+                    <td />
+                    <td className="num">{fmtMoney(sum("cost"))}</td>
+                    <td className="num">{fmtMoney(sum("sale") - sum("cost"))}</td>
+                    <td />
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            <ol className="rk-cards">
+              {prodList.map((r, i) => (
+                <li key={r.id}>
+                  <div className="rk-card">
+                    <span className={"rk-pos" + medal(i)}>{i + 1}</span>
+                    <span className="rk-card-main">
+                      <b>{r.name}</b>
+                      <small>{r.supName}</small>
+                      <RankBar value={metric(r)} total={metricTotal} />
+                      <span className="rk-card-nums">
+                        <span>{r.units} unid.</span>
+                        <span>{fmtMoney(r.sale)}</span>
+                        <span className={r.own ? "" : "rk-pay"}>
+                          {r.missing ? "Sin costo" : `${payLabel(r.own)} ${fmtMoney(r.cost)}`}
+                        </span>
+                      </span>
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </>
+        )}
       </div>
     </section>
+  );
+}
+// Barra de peso dentro del ranking (porcentaje del total del criterio).
+function RankBar({ value, total }) {
+  const p = total ? Math.round((value / total) * 100) : 0;
+  return (
+    <span className="rk-bar" aria-label={`${p} % del total`}>
+      <span><i style={{ width: `${p}%` }} /></span>
+      <small>{p} %</small>
+    </span>
   );
 }
 // Color fijo por categoría (mismo nombre = mismo color).

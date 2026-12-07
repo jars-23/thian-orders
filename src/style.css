@@ -2219,3 +2219,57 @@ span.pw-photo { cursor: default }
     .prod-mode button { flex: 1; justify-content: center; padding: 8px 10px }
     .pw-grid { grid-template-columns: minmax(0, 1fr) }
 }
+
+/* ===== Liquidación: ranking por proveedor y por producto ===== */
+.rk-panel { display: grid; gap: 14px }
+.rk-tools { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 14px }
+.rk-tabs { align-self: center }
+.rk-field { display: grid; gap: 6px; font-size: .85rem; font-weight: 600; color: var(--text-muted) }
+.rk-field select { margin: 0; width: auto; min-width: 160px }
+.rk-export { margin-left: auto }
+.rk-table td { vertical-align: middle }
+.rk-table tfoot td { font-weight: 700; border-top: 2px solid var(--border-strong) }
+.rk-click { cursor: pointer }
+.rk-click:hover td { background: var(--surface-muted) }
+.rk-click:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px }
+.rk-pos {
+    display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 6px; border-radius: 999px;
+    background: var(--surface-muted); color: var(--text-muted); font-weight: 700; font-size: .85rem; font-variant-numeric: tabular-nums;
+}
+.rk-pos.rk-1 { background: #F3DE8A; color: #6B4E00 }
+.rk-pos.rk-2 { background: #E1E4E8; color: #3F4650 }
+.rk-pos.rk-3 { background: #EBC9A6; color: #6A3B12 }
+.rk-own { margin-left: 8px }
+.rk-miss { display: block; color: var(--warning); font-size: .78rem }
+.rk-pay { color: var(--warning); font-weight: 700 }
+.rk-gain { color: var(--success) }
+.rk-gain small { color: var(--text-muted) }
+.rk-prod { display: inline-flex; align-items: center; gap: 10px }
+.rk-thumb {
+    flex: none; display: grid; place-items: center; width: 36px; height: 36px; overflow: hidden;
+    border-radius: var(--radius-sm); background: var(--surface-muted); color: var(--text-subtle);
+}
+.rk-thumb img { width: 100%; height: 100%; object-fit: cover; display: block }
+.rk-bar { display: flex; align-items: center; gap: 8px; min-width: 120px }
+.rk-bar > span { flex: 1; height: 8px; border-radius: 999px; background: var(--surface-muted); overflow: hidden }
+.rk-bar i { display: block; height: 100%; border-radius: 999px; background: var(--primary) }
+.rk-bar small { min-width: 36px; text-align: right; font-size: .78rem; color: var(--text-muted); font-variant-numeric: tabular-nums }
+.rk-cards { display: none; list-style: none; margin: 0; padding: 0; gap: 10px }
+.rk-card {
+    width: 100%; display: flex; align-items: flex-start; gap: 12px; padding: 12px; text-align: left; font: inherit; color: var(--text);
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); min-height: 0; font-weight: 400;
+}
+button.rk-card { cursor: pointer }
+button.rk-card:hover:not(:disabled) { background: var(--surface-muted); color: var(--text) }
+.rk-card-main { flex: 1; min-width: 0; display: grid; gap: 6px }
+.rk-card-main b { overflow-wrap: anywhere }
+.rk-card-main small { color: var(--text-muted) }
+.rk-card-nums { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .88rem; font-variant-numeric: tabular-nums }
+@media (max-width: 760px) {
+    .rk-table { display: none }
+    .rk-cards { display: grid }
+    .rk-tools { align-items: stretch }
+    .rk-tabs, .rk-field, .rk-export { width: 100%; margin-left: 0 }
+    .rk-tabs button { flex: 1; text-align: center }
+    .rk-field select { width: 100% }
+}
