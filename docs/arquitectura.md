@@ -54,6 +54,16 @@ flowchart LR
 - `App`: sesión, roles, carga de datos (`reload`), menú lateral y pestañas.
 - Pestañas: Resumen (admin), Producción (production), Pedidos (+ botón Registrar pedido), Productos, Usuarios y roles (admin).
 - Componentes: `OrderForm`, `ProductCatalog`, `OrderEditForm`, `Orders`, `PaymentHistory`, `Production`, `Modal`, `Lightbox`.
+- Otros módulos: `src/sheet.js` (leer y escribir Excel sin dependencias, `crc32`) y `src/labelImage.js` (rótulo PNG para Cricut).
+
+## PWA (app instalable)
+- `public/manifest.webmanifest`: `start_url` y `scope` `/thian-orders/`, `display: standalone`.
+- Íconos: `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` y `apple-touch-icon.png`, generados desde `logo-thian.png` (solo el león).
+- `public/sw.js`: service worker propio.
+  - Solo atiende peticiones GET del mismo sitio; Supabase nunca pasa por él.
+  - Página: primero la red. `/assets/`: se guardan en caché.
+  - `VERSION` borra las cachés viejas.
+- Registro al final de `src/main.jsx`, solo si `import.meta.env.PROD`.
 
 ## En curso (no publicado)
 Cancelar pedidos (`orders.cancelled_at`, `cancelled_by`, `cancel_reason`): `supabase/migrations/20261123_cancel_order.sql`.

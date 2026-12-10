@@ -7553,3 +7553,9 @@ createRoot(document.getElementById("root")).render(
     <App />
   </ThemeProvider>,
 );
+// PWA: service worker solo en producción (GitHub Pages). Ver public/sw.js.
+if ("serviceWorker" in navigator && import.meta.env.PROD) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {});
+  });
+}
